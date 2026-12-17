@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">Aurelia Slots</string>
+    <string name="nav_slots">Slots</string>
+    <string name="nav_paytable">Paytable</string>
+    <string name="nav_vault">Vault</string>
+    <string name="mode_full_play">Full Play</string>
+    <string name="mode_test_mode">Test Mode</string>
+    <string name="grand_jackpot">GRAND JACKPOT</string>
+    <string name="virtual_chips_badge">Virtual Entertainment Only</string>
+    <string name="spin_label">SPIN</string>
+    <string name="auto_spin_label">AUTO</string>
+    <string name="max_bet_label">MAX</string>
+    <string name="test_mode_hint">Sandbox chips &amp; outcome overrides active</string>
+</resources>

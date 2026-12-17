@@ -1,0 +1,6 @@
+{
+  "name": "Aurelia Slots",
+  "description": "Luxury simulated casino slot machine featuring physics-driven reel animations, procedural sound effects, Test Mode sandbox controls, and Full Play virtual-chip mode.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
