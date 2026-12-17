@@ -35,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -47,12 +48,12 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.ui.SlotsViewModel
+import com.example.ui.components.WalletConnectSheet
 import com.example.ui.screens.PaytableScreen
 import com.example.ui.screens.SlotFloorScreen
 import com.example.ui.screens.VaultScreen
 import com.example.ui.theme.AureliaSlotsTheme
 import com.example.ui.theme.BrushedGold
-import com.example.ui.theme.CabinetSurface
 import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.PewterText
 import com.example.ui.theme.VelvetSurface
@@ -114,8 +115,8 @@ fun AureliaSlotsApp(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: ROUTE_SLOTS
     val haptics = LocalHapticFeedback.current
+    val context = LocalContext.current
 
-    // Trigger tactile haptics on reel stop & big wins
     LaunchedEffect(state.hapticPulseId) {
         if (state.hapticPulseId > 0L && state.hapticsEnabled) {
             haptics.performHapticFeedback(
@@ -217,6 +218,8 @@ fun AureliaSlotsApp(
                         composable(ROUTE_SLOTS) {
                             SlotFloorScreen(
                                 state = state,
+                                onSelectGame = viewModel::selectGame,
+                                onOpenWalletSheet = viewModel::openWalletSheet,
                                 onSelectMode = viewModel::setPlayMode,
                                 onToggleSound = viewModel::toggleSound,
                                 onToggleHaptics = viewModel::toggleHaptics,
@@ -237,11 +240,16 @@ fun AureliaSlotsApp(
                             )
                         }
                         composable(ROUTE_PAYTABLE) {
-                            PaytableScreen(betPerLine = state.betPerLine)
+                            PaytableScreen(
+                                game = state.selectedGame,
+                                betPerLine = state.betPerLine,
+                                currencySymbol = state.activeCurrencySymbol
+                            )
                         }
                         composable(ROUTE_VAULT) {
                             VaultScreen(
                                 state = state,
+                                onOpenWalletSheet = viewModel::openWalletSheet,
                                 onClaimVaultRefill = viewModel::claimVaultRefill,
                                 onTopUpTestChips = viewModel::topUpTestChips,
                                 onResetTestSandbox = viewModel::resetTestTelemetry,
@@ -252,6 +260,20 @@ fun AureliaSlotsApp(
                     }
                 }
             }
+        }
+
+        if (state.showWalletSheet) {
+            WalletConnectSheet(
+                state = state,
+                onDismiss = viewModel::closeWalletSheet,
+                onSelectNetwork = viewModel::setHederaNetwork,
+                onLaunchWallet = { provider -> viewModel.launchWalletConnection(context, provider) },
+                onVerifyAccount = viewModel::verifyAndLoadAccount,
+                onLookupToken = viewModel::lookupCustomHtsToken,
+                onSelectToken = viewModel::selectToken,
+                onPrepareAndLaunchSpinTx = { viewModel.prepareAndLaunchOnChainSpin(context) },
+                onDisconnect = viewModel::disconnectWallet
+            )
         }
     }
 }

@@ -1,5 +1,47 @@
 package com.example.domain
 
+enum class SlotGame(
+    val id: Int,
+    val title: String,
+    val subtitle: String,
+    val copyright: String,
+    val primaryHex: Long,
+    val accentHex: Long,
+    val cabinetHex: Long,
+    val maxJackpotMultiplier: Int
+) {
+    AURELIA_777(
+        id = 0,
+        title = "Aurelia 777",
+        subtitle = "Monte Carlo Classic",
+        copyright = "© 2016 Safeth Ministries",
+        primaryHex = 0xFFF0C451,
+        accentHex = 0xFFE03131,
+        cabinetHex = 0xFF1A2233,
+        maxJackpotMultiplier = 200
+    ),
+    SAFETH_TEMPLE(
+        id = 1,
+        title = "Safeth Temple",
+        subtitle = "Sacred Relic 3D",
+        copyright = "© 2016 Safeth Ministries",
+        primaryHex = 0xFFF59E0B,
+        accentHex = 0xFF06B6D4,
+        cabinetHex = 0xFF151C30,
+        maxJackpotMultiplier = 220
+    ),
+    HEDERA_NEON(
+        id = 2,
+        title = "Hedera Matrix",
+        subtitle = "Hashgraph Cyber 3D",
+        copyright = "© 2016 Safeth Ministries",
+        primaryHex = 0xFF14B885,
+        accentHex = 0xFFA855F7,
+        cabinetHex = 0xFF0F1824,
+        maxJackpotMultiplier = 250
+    )
+}
+
 enum class SlotSymbol(
     val id: String,
     val displayName: String,
@@ -59,11 +101,33 @@ enum class SlotSymbol(
         payout5 = 16
     );
 
-    fun multiplierForCount(count: Int): Int = when (count) {
+    fun multiplierForCount(count: Int, game: SlotGame = SlotGame.AURELIA_777): Int = when (count) {
         3 -> payout3
         4 -> payout4
-        5 -> payout5
+        5 -> if (this == SEVEN) game.maxJackpotMultiplier else payout5
         else -> 0
+    }
+
+    fun titleForGame(game: SlotGame): String = when (game) {
+        SlotGame.AURELIA_777 -> displayName
+        SlotGame.SAFETH_TEMPLE -> when (this) {
+            SEVEN -> "Golden Ark"
+            DIAMOND -> "Sacred Ankh Wild"
+            CROWN -> "Pharaoh Scarab"
+            BELL -> "Emerald Chalice"
+            BAR -> "Ancient Scroll"
+            CHERRY -> "Ruby Lotus"
+            CLOVER -> "Temple Sun"
+        }
+        SlotGame.HEDERA_NEON -> when (this) {
+            SEVEN -> "Hedera H-Core"
+            DIAMOND -> "Quantum Prism Wild"
+            CROWN -> "Cyber Crown"
+            BELL -> "Hash Relay"
+            BAR -> "Data Ingot"
+            CHERRY -> "Pulse Crystal"
+            CLOVER -> "Hex Node"
+        }
     }
 }
 
@@ -75,9 +139,9 @@ enum class PlayMode(val label: String) {
 enum class TestScenario(val label: String, val shortHint: String) {
     RANDOM("Random RNG", "Authentic weighted reel strips"),
     LINE_WIN("Line Win", "Guaranteed 3-4 symbol payline"),
-    BIG_WIN("Big Win", "5-of-a-kind Royal Crown surge"),
-    GRAND_JACKPOT("Jackpot 777", "5x Triple Seven Grand Pool"),
-    NEAR_MISS_TEASE("Near Miss", "4x 777 + Reel 5 tension tease")
+    BIG_WIN("Big Win", "5-of-a-kind Royal surge"),
+    GRAND_JACKPOT("Jackpot 777", "5x Top Symbol Grand Pool"),
+    NEAR_MISS_TEASE("Near Miss", "4x Top + Reel 5 tension tease")
 }
 
 enum class SpinSpeed(val label: String, val reelBaseMs: Int, val reelStaggerMs: Int) {
@@ -123,6 +187,8 @@ data class SpinRecord(
     val id: Long,
     val timestampMillis: Long,
     val mode: PlayMode,
+    val game: SlotGame,
+    val currencySymbol: String,
     val totalBet: Int,
     val totalPayout: Int,
     val winTier: WinTier,

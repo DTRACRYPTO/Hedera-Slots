@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.domain.PaylineDef
 import com.example.domain.SlotEngine
+import com.example.domain.SlotGame
 import com.example.domain.SlotSymbol
 import com.example.ui.components.SlotSymbolCanvas
 import com.example.ui.theme.BrushedGold
@@ -54,7 +55,9 @@ import com.example.ui.theme.VelvetSurface
 
 @Composable
 fun PaytableScreen(
+    game: SlotGame,
     betPerLine: Int,
+    currencySymbol: String,
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -70,21 +73,20 @@ fun PaytableScreen(
             Spacer(modifier = Modifier.height(6.dp))
             Column(modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
                 Text(
-                    text = "PAYTABLE & PAYLINES",
+                    text = "${game.title.uppercase()} PAYTABLE",
                     fontFamily = CinzelFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 22.sp,
-                    color = BrushedGold
+                    color = Color(game.primaryHex)
                 )
                 Text(
-                    text = "Multipliers shown for current bet of $betPerLine VC per line. Left-to-right matches pay on active lines.",
+                    text = "${game.copyright} • Multipliers shown for $betPerLine $currencySymbol per line.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = PewterText
                 )
             }
         }
 
-        // Wild & Jackpot Rules Highlight Card
         item {
             Surface(
                 modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth(),
@@ -105,12 +107,12 @@ fun PaytableScreen(
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            text = "EMERALD WILD & 777 GRAND POOL",
+                            text = "${SlotSymbol.DIAMOND.titleForGame(game).uppercase()} & GRAND JACKPOT",
                             style = MaterialTheme.typography.labelLarge,
                             color = ChampagneGold
                         )
                         Text(
-                            text = "Emerald Diamond substitutes for any symbol on a payline. Five Triple 777s on an active line wins the progressive Grand Jackpot Pool!",
+                            text = "${SlotSymbol.DIAMOND.titleForGame(game)} substitutes for any symbol on a payline. Five ${SlotSymbol.SEVEN.titleForGame(game)}s on an active line wins the progressive Grand Jackpot (${game.maxJackpotMultiplier}x + Pool)!",
                             style = MaterialTheme.typography.bodyMedium,
                             color = IvoryText
                         )
@@ -119,12 +121,10 @@ fun PaytableScreen(
             }
         }
 
-        // Symbol Payout Cards
         items(SlotSymbol.entries) { symbol ->
-            SymbolPayoutRow(symbol = symbol, betPerLine = betPerLine)
+            SymbolPayoutRow(game = game, symbol = symbol, betPerLine = betPerLine)
         }
 
-        // 5 Payline Diagrams
         item {
             Surface(
                 modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth(),
@@ -155,6 +155,7 @@ fun PaytableScreen(
 
 @Composable
 private fun SymbolPayoutRow(
+    game: SlotGame,
     symbol: SlotSymbol,
     betPerLine: Int
 ) {
@@ -164,7 +165,7 @@ private fun SymbolPayoutRow(
         color = CabinetSurface,
         border = BorderStroke(
             1.dp,
-            if (symbol == SlotSymbol.SEVEN) BrushedGold.copy(alpha = 0.65f) else SubtleBorder
+            if (symbol == SlotSymbol.SEVEN) Color(game.primaryHex).copy(alpha = 0.65f) else SubtleBorder
         )
     ) {
         Row(
@@ -180,6 +181,7 @@ private fun SymbolPayoutRow(
             ) {
                 SlotSymbolCanvas(
                     symbol = symbol,
+                    game = game,
                     isHighlighted = symbol == SlotSymbol.SEVEN || symbol == SlotSymbol.DIAMOND,
                     modifier = Modifier.fillMaxSize().padding(4.dp)
                 )
@@ -191,7 +193,7 @@ private fun SymbolPayoutRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = symbol.displayName,
+                        text = symbol.titleForGame(game),
                         style = MaterialTheme.typography.titleMedium,
                         color = IvoryText
                     )
@@ -213,9 +215,9 @@ private fun SymbolPayoutRow(
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    PayoutBadge("3x", symbol.payout3 * betPerLine)
-                    PayoutBadge("4x", symbol.payout4 * betPerLine)
-                    PayoutBadge("5x", symbol.payout5 * betPerLine, highlight = true)
+                    PayoutBadge("3x", symbol.multiplierForCount(3, game) * betPerLine)
+                    PayoutBadge("4x", symbol.multiplierForCount(4, game) * betPerLine)
+                    PayoutBadge("5x", symbol.multiplierForCount(5, game) * betPerLine, highlight = true)
                 }
             }
         }
@@ -257,7 +259,6 @@ private fun PaylineDiagramRow(payline: PaylineDef) {
             )
         }
 
-        // 5x3 mini dot grid
         Canvas(modifier = Modifier.size(width = 110.dp, height = 52.dp)) {
             val cw = size.width / 5f
             val rh = size.height / 3f

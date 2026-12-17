@@ -1,11 +1,14 @@
 package com.example.domain
 
+import java.security.SecureRandom
 import kotlin.random.Random
 
 object SlotEngine {
 
     const val REEL_COUNT = 5
     const val VISIBLE_ROWS = 3
+
+    private val secureRng = SecureRandom()
 
     val PAYLINES: List<PaylineDef> = listOf(
         PaylineDef(1, "Center Line", listOf(1, 1, 1, 1, 1), 0xFFF0C451),
@@ -18,7 +21,7 @@ object SlotEngine {
     val BET_OPTIONS = listOf(10, 25, 50, 100, 250)
     val LINE_OPTIONS = listOf(1, 3, 5)
 
-    // Balanced 28-stop virtual reel strips per column so spinning reels show realistic symbol variety
+    // Balanced 28-stop virtual reel strips per column
     val REEL_STRIPS: List<List<SlotSymbol>> = listOf(
         listOf(
             SlotSymbol.CLOVER, SlotSymbol.CHERRY, SlotSymbol.BAR, SlotSymbol.BELL,
@@ -84,12 +87,16 @@ object SlotEngine {
         streakMultiplier: Int,
         mode: PlayMode,
         testScenario: TestScenario,
-        random: Random = Random.Default
+        game: SlotGame = SlotGame.AURELIA_777,
+        random: Random? = null
     ): SpinOutcome {
         val stopIndices = if (mode == PlayMode.TEST_MODE && testScenario != TestScenario.RANDOM) {
             stopIndicesForScenario(testScenario, random)
         } else {
-            List(REEL_COUNT) { reelIdx -> random.nextInt(REEL_STRIPS[reelIdx].size) }
+            List(REEL_COUNT) { reelIdx ->
+                val bound = REEL_STRIPS[reelIdx].size
+                random?.nextInt(bound) ?: secureRng.nextInt(bound)
+            }
         }
         val grid = gridForStops(stopIndices)
         return evaluateGrid(
@@ -98,49 +105,41 @@ object SlotEngine {
             activeLines = activeLines,
             betPerLine = betPerLine,
             jackpotPool = jackpotPool,
-            streakMultiplier = streakMultiplier
+            streakMultiplier = streakMultiplier,
+            game = game
         )
     }
 
-    private fun stopIndicesForScenario(scenario: TestScenario, random: Random): List<Int> {
+    private fun stopIndicesForScenario(scenario: TestScenario, random: Random?): List<Int> {
         return when (scenario) {
-            TestScenario.RANDOM -> List(REEL_COUNT) { idx -> random.nextInt(REEL_STRIPS[idx].size) }
-
-            TestScenario.LINE_WIN -> {
-                // Place BELL on center row (row 1 => stopIndex such that strip[(stop+1)%n] == BELL)
-                listOf(
-                    findStopForSymbolAtRow(0, SlotSymbol.BELL, 1),
-                    findStopForSymbolAtRow(1, SlotSymbol.BELL, 1),
-                    findStopForSymbolAtRow(2, SlotSymbol.BELL, 1),
-                    findStopForSymbolAtRow(3, SlotSymbol.BELL, 1),
-                    findStopForSymbolAtRow(4, SlotSymbol.CLOVER, 1)
-                )
+            TestScenario.RANDOM -> List(REEL_COUNT) { idx ->
+                val bound = REEL_STRIPS[idx].size
+                random?.nextInt(bound) ?: secureRng.nextInt(bound)
             }
 
-            TestScenario.BIG_WIN -> {
-                // Place CROWN across all 5 reels on center row
-                List(REEL_COUNT) { reelIdx ->
-                    findStopForSymbolAtRow(reelIdx, SlotSymbol.CROWN, 1)
-                }
+            TestScenario.LINE_WIN -> listOf(
+                findStopForSymbolAtRow(0, SlotSymbol.BELL, 1),
+                findStopForSymbolAtRow(1, SlotSymbol.BELL, 1),
+                findStopForSymbolAtRow(2, SlotSymbol.BELL, 1),
+                findStopForSymbolAtRow(3, SlotSymbol.BELL, 1),
+                findStopForSymbolAtRow(4, SlotSymbol.CLOVER, 1)
+            )
+
+            TestScenario.BIG_WIN -> List(REEL_COUNT) { reelIdx ->
+                findStopForSymbolAtRow(reelIdx, SlotSymbol.CROWN, 1)
             }
 
-            TestScenario.GRAND_JACKPOT -> {
-                // Place SEVEN across all 5 reels on center row
-                List(REEL_COUNT) { reelIdx ->
-                    findStopForSymbolAtRow(reelIdx, SlotSymbol.SEVEN, 1)
-                }
+            TestScenario.GRAND_JACKPOT -> List(REEL_COUNT) { reelIdx ->
+                findStopForSymbolAtRow(reelIdx, SlotSymbol.SEVEN, 1)
             }
 
-            TestScenario.NEAR_MISS_TEASE -> {
-                // Reels 0..3 hit SEVEN on center row (row 1), Reel 4 lands SEVEN on top row (row 0)
-                listOf(
-                    findStopForSymbolAtRow(0, SlotSymbol.SEVEN, 1),
-                    findStopForSymbolAtRow(1, SlotSymbol.SEVEN, 1),
-                    findStopForSymbolAtRow(2, SlotSymbol.SEVEN, 1),
-                    findStopForSymbolAtRow(3, SlotSymbol.SEVEN, 1),
-                    findStopForSymbolAtRow(4, SlotSymbol.SEVEN, 0)
-                )
-            }
+            TestScenario.NEAR_MISS_TEASE -> listOf(
+                findStopForSymbolAtRow(0, SlotSymbol.SEVEN, 1),
+                findStopForSymbolAtRow(1, SlotSymbol.SEVEN, 1),
+                findStopForSymbolAtRow(2, SlotSymbol.SEVEN, 1),
+                findStopForSymbolAtRow(3, SlotSymbol.SEVEN, 1),
+                findStopForSymbolAtRow(4, SlotSymbol.SEVEN, 0)
+            )
         }
     }
 
@@ -156,7 +155,8 @@ object SlotEngine {
         activeLines: Int,
         betPerLine: Int,
         jackpotPool: Long,
-        streakMultiplier: Int
+        streakMultiplier: Int,
+        game: SlotGame = SlotGame.AURELIA_777
     ): SpinOutcome {
         val enabledLines = PAYLINES.take(activeLines.coerceIn(1, PAYLINES.size))
         val winningLines = mutableListOf<WinningLine>()
@@ -164,7 +164,7 @@ object SlotEngine {
 
         for (payline in enabledLines) {
             val lineSymbols = List(REEL_COUNT) { col -> grid[col][payline.rows[col]] }
-            val match = evaluateSinglePayline(lineSymbols, betPerLine)
+            val match = evaluateSinglePayline(lineSymbols, betPerLine, game)
             if (match != null) {
                 winningLines.add(
                     WinningLine(
@@ -214,9 +214,9 @@ object SlotEngine {
 
     private fun evaluateSinglePayline(
         lineSymbols: List<SlotSymbol>,
-        betPerLine: Int
+        betPerLine: Int,
+        game: SlotGame
     ): Triple<SlotSymbol, Int, Int>? {
-        // Determine target symbol from left-to-right (skipping initial wilds unless all wilds)
         val firstNonWild = lineSymbols.firstOrNull { !it.isWild }
         val targetSymbol = firstNonWild ?: SlotSymbol.DIAMOND
 
@@ -229,14 +229,13 @@ object SlotEngine {
             }
         }
 
-        // Also check pure wild count if line started with wilds
         var wildCount = 0
         for (sym in lineSymbols) {
             if (sym.isWild) wildCount++ else break
         }
 
-        val targetPayout = targetSymbol.multiplierForCount(count) * betPerLine
-        val wildPayout = SlotSymbol.DIAMOND.multiplierForCount(wildCount) * betPerLine
+        val targetPayout = targetSymbol.multiplierForCount(count, game) * betPerLine
+        val wildPayout = SlotSymbol.DIAMOND.multiplierForCount(wildCount, game) * betPerLine
 
         return when {
             wildPayout > targetPayout && wildCount >= 3 -> Triple(SlotSymbol.DIAMOND, wildCount, wildPayout)
@@ -246,7 +245,6 @@ object SlotEngine {
     }
 
     private fun detectTease(grid: List<List<SlotSymbol>>): Boolean {
-        // Trigger Reel 5 tension tease if reels 0..2 or 0..3 align high-value SEVEN/CROWN on any payline
         return PAYLINES.any { payline ->
             val firstThree = (0..2).map { col -> grid[col][payline.rows[col]] }
             val nonWild = firstThree.firstOrNull { !it.isWild } ?: SlotSymbol.DIAMOND

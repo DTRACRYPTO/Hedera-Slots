@@ -6,7 +6,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoMode
 import androidx.compose.material.icons.filled.Bolt
@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.domain.PlayMode
+import com.example.domain.SlotGame
 import com.example.domain.SpinSpeed
 import com.example.domain.TestScenario
 import com.example.domain.WinTier
@@ -92,6 +93,8 @@ import java.util.Locale
 @Composable
 fun SlotFloorScreen(
     state: SlotsUiState,
+    onSelectGame: (SlotGame) -> Unit,
+    onOpenWalletSheet: () -> Unit,
     onSelectMode: (PlayMode) -> Unit,
     onToggleSound: () -> Unit,
     onToggleHaptics: () -> Unit,
@@ -112,9 +115,9 @@ fun SlotFloorScreen(
     modifier: Modifier = Modifier
 ) {
     val formatter = NumberFormat.getNumberInstance(Locale.US)
+    val unit = state.activeCurrencySymbol
 
     Box(modifier = modifier.fillMaxSize()) {
-        // Luxury Casino Lounge Ambient Backdrop
         Image(
             painter = painterResource(id = R.drawable.img_casino_lounge),
             contentDescription = null,
@@ -128,7 +131,7 @@ fun SlotFloorScreen(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            ObsidianBg.copy(alpha = 0.85f),
+                            ObsidianBg.copy(alpha = 0.86f),
                             ObsidianBg.copy(alpha = 0.72f),
                             ObsidianBg.copy(alpha = 0.94f)
                         )
@@ -150,20 +153,23 @@ fun SlotFloorScreen(
                     .widthIn(max = 1040.dp)
                     .align(Alignment.TopCenter)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Top Bar: Mode Switcher + Audio/Haptics Controls
                 TopCasinoBar(
-                    playMode = state.playMode,
-                    isSpinning = state.isSpinning,
-                    soundEnabled = state.soundEnabled,
-                    hapticsEnabled = state.hapticsEnabled,
+                    state = state,
                     onSelectMode = onSelectMode,
+                    onOpenWalletSheet = onOpenWalletSheet,
                     onToggleSound = onToggleSound,
                     onToggleHaptics = onToggleHaptics
                 )
 
-                // Notification Banner
+                // Multi-Game Selector Carousel (© 2016 Safeth Ministries)
+                GameSelectorCarousel(
+                    selectedGame = state.selectedGame,
+                    isSpinning = state.isSpinning,
+                    onSelectGame = onSelectGame
+                )
+
                 AnimatedVisibility(
                     visible = state.bannerMessage != null,
                     enter = fadeIn(),
@@ -203,12 +209,8 @@ fun SlotFloorScreen(
                     }
                 }
 
-                // Jackpot Marquee Banner
                 JackpotMarqueeCard(
-                    jackpotPool = state.jackpotPool,
-                    streakCount = state.streakCount,
-                    streakMultiplier = state.streakMultiplier,
-                    playMode = state.playMode,
+                    state = state,
                     formatter = formatter
                 )
 
@@ -222,8 +224,9 @@ fun SlotFloorScreen(
                             modifier = Modifier.weight(1.4f),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            LedgerReadoutRow(state = state, formatter = formatter)
+                            LedgerReadoutRow(state = state, formatter = formatter, unit = unit)
                             SlotCabinet(
+                                game = state.selectedGame,
                                 spinId = state.spinId,
                                 stopIndices = state.stopIndices,
                                 isSpinning = state.isSpinning,
@@ -241,6 +244,7 @@ fun SlotFloorScreen(
                             )
                             ControlDeck(
                                 state = state,
+                                unit = unit,
                                 onCycleLines = onCycleLines,
                                 onStepBet = onStepBet,
                                 onMaxBet = onMaxBet,
@@ -264,15 +268,15 @@ fun SlotFloorScreen(
                                     onTopUpTestChips = onTopUpTestChips
                                 )
                             } else {
-                                FullPlaySessionCard(state = state, formatter = formatter)
+                                FullPlaySessionCard(state = state, formatter = formatter, unit = unit)
                             }
                         }
                     }
                 } else {
-                    // Compact Vertical Cabinet Layout
-                    LedgerReadoutRow(state = state, formatter = formatter)
+                    LedgerReadoutRow(state = state, formatter = formatter, unit = unit)
 
                     SlotCabinet(
+                        game = state.selectedGame,
                         spinId = state.spinId,
                         stopIndices = state.stopIndices,
                         isSpinning = state.isSpinning,
@@ -303,6 +307,7 @@ fun SlotFloorScreen(
 
                     ControlDeck(
                         state = state,
+                        unit = unit,
                         onCycleLines = onCycleLines,
                         onStepBet = onStepBet,
                         onMaxBet = onMaxBet,
@@ -319,11 +324,9 @@ fun SlotFloorScreen(
 
 @Composable
 private fun TopCasinoBar(
-    playMode: PlayMode,
-    isSpinning: Boolean,
-    soundEnabled: Boolean,
-    hapticsEnabled: Boolean,
+    state: SlotsUiState,
     onSelectMode: (PlayMode) -> Unit,
+    onOpenWalletSheet: () -> Unit,
     onToggleSound: () -> Unit,
     onToggleHaptics: () -> Unit
 ) {
@@ -332,7 +335,6 @@ private fun TopCasinoBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        // Segmented Mode Pill: Full Play vs Test Mode
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = VelvetSurface,
@@ -342,8 +344,8 @@ private fun TopCasinoBar(
                 ModePillTab(
                     label = "Full Play",
                     icon = Icons.Filled.Casino,
-                    selected = playMode == PlayMode.FULL_PLAY,
-                    enabled = !isSpinning,
+                    selected = state.playMode == PlayMode.FULL_PLAY,
+                    enabled = !state.isSpinning,
                     accent = BrushedGold,
                     tag = "mode_full_play_tab",
                     onClick = { onSelectMode(PlayMode.FULL_PLAY) }
@@ -351,8 +353,8 @@ private fun TopCasinoBar(
                 ModePillTab(
                     label = "Test Mode",
                     icon = Icons.Filled.Science,
-                    selected = playMode == PlayMode.TEST_MODE,
-                    enabled = !isSpinning,
+                    selected = state.playMode == PlayMode.TEST_MODE,
+                    enabled = !state.isSpinning,
                     accent = EmeraldAccent,
                     tag = "mode_test_mode_tab",
                     onClick = { onSelectMode(PlayMode.TEST_MODE) }
@@ -360,7 +362,42 @@ private fun TopCasinoBar(
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            // HashPack / Champagne Wallet Connection Pill
+            Surface(
+                modifier = Modifier
+                    .heightIn(min = 40.dp)
+                    .testTag("wallet_pill_button")
+                    .clip(RoundedCornerShape(20.dp))
+                    .clickable(onClick = onOpenWalletSheet),
+                shape = RoundedCornerShape(20.dp),
+                color = if (state.isWalletConnected) EmeraldDeep.copy(alpha = 0.7f) else CabinetSurface,
+                border = BorderStroke(1.dp, if (state.isWalletConnected) EmeraldAccent else DeepBronze)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.AccountBalanceWallet,
+                        contentDescription = "Open Hedera wallet hub",
+                        tint = if (state.isWalletConnected) EmeraldAccent else BrushedGold,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = if (state.isWalletConnected) state.connectedAccountId else "Wallet",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = IvoryText,
+                        maxLines = 1
+                    )
+                }
+            }
+
             IconButton(
                 onClick = onToggleSound,
                 modifier = Modifier
@@ -370,9 +407,9 @@ private fun TopCasinoBar(
                     .background(CabinetSurface)
             ) {
                 Icon(
-                    imageVector = if (soundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
-                    contentDescription = if (soundEnabled) "Mute sound effects" else "Enable sound effects",
-                    tint = if (soundEnabled) BrushedGold else PewterText
+                    imageVector = if (state.soundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+                    contentDescription = if (state.soundEnabled) "Mute sound effects" else "Enable sound effects",
+                    tint = if (state.soundEnabled) BrushedGold else PewterText
                 )
             }
             IconButton(
@@ -385,9 +422,53 @@ private fun TopCasinoBar(
             ) {
                 Icon(
                     imageVector = Icons.Filled.Vibration,
-                    contentDescription = if (hapticsEnabled) "Disable haptic feedback" else "Enable haptic feedback",
-                    tint = if (hapticsEnabled) EmeraldAccent else PewterText
+                    contentDescription = if (state.hapticsEnabled) "Disable haptic feedback" else "Enable haptic feedback",
+                    tint = if (state.hapticsEnabled) EmeraldAccent else PewterText
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GameSelectorCarousel(
+    selectedGame: SlotGame,
+    isSpinning: Boolean,
+    onSelectGame: (SlotGame) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        SlotGame.entries.forEach { game ->
+            val selected = selectedGame == game
+            val primary = Color(game.primaryHex)
+            Surface(
+                modifier = Modifier
+                    .heightIn(min = 44.dp)
+                    .testTag("game_select_${game.name.lowercase()}")
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable(enabled = !isSpinning) { onSelectGame(game) },
+                shape = RoundedCornerShape(14.dp),
+                color = if (selected) primary.copy(alpha = 0.16f) else CabinetSurface,
+                border = BorderStroke(1.dp, if (selected) primary else SubtleBorder)
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                    Text(
+                        text = game.title,
+                        fontFamily = CinzelFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = if (selected) primary else IvoryText
+                    )
+                    Text(
+                        text = game.subtitle,
+                        fontSize = 10.sp,
+                        color = PewterText
+                    )
+                }
             }
         }
     }
@@ -414,20 +495,20 @@ private fun ModePillTab(
         border = if (selected) BorderStroke(1.dp, accent.copy(alpha = 0.7f)) else null
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = if (selected) accent else PewterText,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(15.dp)
             )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
-                fontSize = 12.sp,
+                fontSize = 11.sp,
                 color = if (selected) IvoryText else PewterText,
                 maxLines = 1
             )
@@ -437,18 +518,18 @@ private fun ModePillTab(
 
 @Composable
 private fun JackpotMarqueeCard(
-    jackpotPool: Long,
-    streakCount: Int,
-    streakMultiplier: Int,
-    playMode: PlayMode,
+    state: SlotsUiState,
     formatter: NumberFormat
 ) {
+    val unit = state.activeCurrencySymbol
+    val primary = Color(state.selectedGame.primaryHex)
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .height(92.dp),
+            .height(88.dp),
         shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(1.5.dp, DeepBronze)
+        border = BorderStroke(1.5.dp, primary.copy(alpha = 0.75f))
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             Image(
@@ -466,7 +547,7 @@ private fun JackpotMarqueeCard(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
@@ -475,21 +556,21 @@ private fun JackpotMarqueeCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = "GRAND JACKPOT",
+                        text = "${state.selectedGame.title.uppercase()} JACKPOT",
                         fontFamily = CinzelFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 11.sp,
-                        letterSpacing = 2.sp,
+                        letterSpacing = 1.6.sp,
                         color = ChampagneGold
                     )
-                    if (streakMultiplier > 1) {
+                    if (state.streakMultiplier > 1) {
                         Surface(
                             shape = RoundedCornerShape(10.dp),
                             color = EmeraldDeep,
                             border = BorderStroke(1.dp, EmeraldAccent)
                         ) {
                             Text(
-                                text = "${streakMultiplier}X STREAK ($streakCount)",
+                                text = "${state.streakMultiplier}X STREAK (${state.streakCount})",
                                 color = Color.White,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
@@ -499,22 +580,24 @@ private fun JackpotMarqueeCard(
                     }
                 }
                 Text(
-                    text = "${formatter.format(jackpotPool)} VC",
+                    text = "${formatter.format(state.jackpotPool)} $unit",
                     fontFamily = OrbitronFontFamily,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 25.sp,
-                    color = BrushedGold,
+                    fontSize = 24.sp,
+                    color = primary,
                     maxLines = 1
                 )
                 Text(
-                    text = if (playMode == PlayMode.TEST_MODE) {
-                        "SANDBOX SIMULATION • VIRTUAL CHIPS ONLY"
+                    text = if (state.isWalletConnected) {
+                        "${state.hederaNetwork.label} • ${state.walletProvider.displayName} • ${state.selectedGame.copyright}"
                     } else {
-                        "VIRTUAL ENTERTAINMENT ONLY • NO REAL MONEY"
+                        "${state.selectedGame.copyright} • ${if (state.playMode == PlayMode.TEST_MODE) "SANDBOX TEST" else "FULL PLAY"}"
                     },
                     fontSize = 9.sp,
-                    letterSpacing = 1.sp,
-                    color = PewterText
+                    letterSpacing = 0.8.sp,
+                    color = PewterText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -524,7 +607,8 @@ private fun JackpotMarqueeCard(
 @Composable
 private fun LedgerReadoutRow(
     state: SlotsUiState,
-    formatter: NumberFormat
+    formatter: NumberFormat,
+    unit: String
 ) {
     val outcome = state.settledOutcome
     val winBannerTitle = when {
@@ -546,7 +630,6 @@ private fun LedgerReadoutRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Virtual Chips Balance
         Surface(
             modifier = Modifier.weight(1f),
             shape = RoundedCornerShape(14.dp),
@@ -555,15 +638,21 @@ private fun LedgerReadoutRow(
         ) {
             Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                 Text(
-                    text = if (state.playMode == PlayMode.TEST_MODE) "SANDBOX CHIPS" else "VIRTUAL CHIPS",
+                    text = when {
+                        state.playMode == PlayMode.TEST_MODE -> "SANDBOX ($unit)"
+                        state.isWalletConnected -> "WALLET (${state.selectedToken?.formattedBalance() ?: "0"} $unit)"
+                        else -> "CREDITS ($unit)"
+                    },
                     style = MaterialTheme.typography.labelSmall,
-                    color = PewterText
+                    color = PewterText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = formatter.format(state.currentChips),
+                    text = "${formatter.format(state.currentChips)} $unit",
                     fontFamily = OrbitronFontFamily,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
+                    fontSize = 17.sp,
                     color = IvoryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -571,7 +660,6 @@ private fun LedgerReadoutRow(
             }
         }
 
-        // Win Odometer
         Surface(
             modifier = Modifier.weight(1f),
             shape = RoundedCornerShape(14.dp),
@@ -591,10 +679,10 @@ private fun LedgerReadoutRow(
                     color = winColor
                 )
                 Text(
-                    text = if (state.displayWinAmount > 0) "+${formatter.format(state.displayWinAmount)}" else "0",
+                    text = if (state.displayWinAmount > 0) "+${formatter.format(state.displayWinAmount)} $unit" else "0",
                     fontFamily = OrbitronFontFamily,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
+                    fontSize = 17.sp,
                     color = if (state.displayWinAmount > 0) winColor else PewterText,
                     maxLines = 1
                 )
@@ -632,27 +720,14 @@ private fun TestModeBenchPanel(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Science,
-                        contentDescription = null,
-                        tint = EmeraldAccent,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = "TEST MODE SANDBOX",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = EmeraldAccent
-                    )
+                    Icon(Icons.Filled.Science, contentDescription = null, tint = EmeraldAccent, modifier = Modifier.size(16.dp))
+                    Text("TEST MODE SANDBOX", style = MaterialTheme.typography.labelSmall, color = EmeraldAccent)
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = "$totalSpins spins • ${"%.1f".format(winRate)}% hit",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = PewterText
-                    )
+                    Text("$totalSpins spins • ${"%.1f".format(winRate)}% hit", style = MaterialTheme.typography.labelSmall, color = PewterText)
                     Surface(
                         modifier = Modifier
                             .testTag("test_topup_button")
@@ -672,7 +747,6 @@ private fun TestModeBenchPanel(
                 }
             }
 
-            // Outcome Scenario Chips
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -684,13 +758,7 @@ private fun TestModeBenchPanel(
                         selected = scenario == item,
                         onClick = { onSelectScenario(item) },
                         modifier = Modifier.testTag("scenario_${item.name.lowercase()}"),
-                        label = {
-                            Text(
-                                text = item.label,
-                                fontSize = 11.sp,
-                                maxLines = 1
-                            )
-                        },
+                        label = { Text(item.label, fontSize = 11.sp, maxLines = 1) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = EmeraldDeep,
                             selectedLabelColor = Color.White,
@@ -701,17 +769,12 @@ private fun TestModeBenchPanel(
                 }
             }
 
-            // Reel Speed Chips
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(
-                    text = "Speed:",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = PewterText
-                )
+                Text("Speed:", style = MaterialTheme.typography.labelSmall, color = PewterText)
                 SpinSpeed.entries.forEach { sp ->
                     FilterChip(
                         selected = speed == sp,
@@ -734,7 +797,8 @@ private fun TestModeBenchPanel(
 @Composable
 private fun FullPlaySessionCard(
     state: SlotsUiState,
-    formatter: NumberFormat
+    formatter: NumberFormat,
+    unit: String
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -746,11 +810,7 @@ private fun FullPlaySessionCard(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(
-                text = "SESSION TELEMETRY",
-                style = MaterialTheme.typography.labelSmall,
-                color = BrushedGold
-            )
+            Text("SESSION TELEMETRY", style = MaterialTheme.typography.labelSmall, color = BrushedGold)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Spins Played", color = PewterText, style = MaterialTheme.typography.bodyMedium)
                 Text("${state.totalSpins}", color = IvoryText, fontFamily = OrbitronFontFamily, fontSize = 13.sp)
@@ -761,7 +821,7 @@ private fun FullPlaySessionCard(
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Biggest Win", color = PewterText, style = MaterialTheme.typography.bodyMedium)
-                Text("${formatter.format(state.biggestWin)} VC", color = ChampagneGold, fontFamily = OrbitronFontFamily, fontSize = 13.sp)
+                Text("${formatter.format(state.biggestWin)} $unit", color = ChampagneGold, fontFamily = OrbitronFontFamily, fontSize = 13.sp)
             }
         }
     }
@@ -770,6 +830,7 @@ private fun FullPlaySessionCard(
 @Composable
 private fun ControlDeck(
     state: SlotsUiState,
+    unit: String,
     onCycleLines: () -> Unit,
     onStepBet: (Int) -> Unit,
     onMaxBet: () -> Unit,
@@ -786,13 +847,11 @@ private fun ControlDeck(
             modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Row 1: Lines, Bet/Line Stepper, Total Bet
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                // Active Lines Pill
                 Surface(
                     modifier = Modifier
                         .heightIn(min = 48.dp)
@@ -818,7 +877,6 @@ private fun ControlDeck(
                     }
                 }
 
-                // Bet Per Line Stepper
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -832,11 +890,7 @@ private fun ControlDeck(
                             .clip(CircleShape)
                             .background(CabinetElevated)
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Remove,
-                            contentDescription = "Decrease bet per line",
-                            tint = IvoryText
-                        )
+                        Icon(Icons.Filled.Remove, contentDescription = "Decrease bet per line", tint = IvoryText)
                     }
 
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -859,19 +913,14 @@ private fun ControlDeck(
                             .clip(CircleShape)
                             .background(CabinetElevated)
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Add,
-                            contentDescription = "Increase bet per line",
-                            tint = IvoryText
-                        )
+                        Icon(Icons.Filled.Add, contentDescription = "Increase bet per line", tint = IvoryText)
                     }
                 }
 
-                // Total Bet Readout
                 Column(horizontalAlignment = Alignment.End) {
                     Text("TOTAL BET", fontSize = 10.sp, color = PewterText)
                     Text(
-                        text = "${state.totalBet} VC",
+                        text = "${state.totalBet} $unit",
                         fontFamily = OrbitronFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp,
@@ -880,7 +929,6 @@ private fun ControlDeck(
                 }
             }
 
-            // Row 2: MAX BET, AUTO, and Hero SPIN Button
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -895,12 +943,7 @@ private fun ControlDeck(
                     shape = RoundedCornerShape(14.dp),
                     border = BorderStroke(1.dp, DeepBronze)
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Bolt,
-                        contentDescription = null,
-                        tint = BrushedGold,
-                        modifier = Modifier.size(16.dp)
-                    )
+                    Icon(Icons.Filled.Bolt, contentDescription = null, tint = BrushedGold, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("MAX", color = BrushedGold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
@@ -911,10 +954,7 @@ private fun ControlDeck(
                         .heightIn(min = 52.dp)
                         .testTag("auto_spin_button"),
                     shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(
-                        1.5.dp,
-                        if (state.autoSpinEnabled) EmeraldAccent else SubtleBorder
-                    ),
+                    border = BorderStroke(1.5.dp, if (state.autoSpinEnabled) EmeraldAccent else SubtleBorder),
                     colors = ButtonDefaults.outlinedButtonColors(
                         containerColor = if (state.autoSpinEnabled) EmeraldDeep.copy(alpha = 0.65f) else Color.Transparent
                     )

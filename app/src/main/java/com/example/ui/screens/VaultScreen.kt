@@ -64,6 +64,7 @@ import java.util.Locale
 @Composable
 fun VaultScreen(
     state: SlotsUiState,
+    onOpenWalletSheet: () -> Unit,
     onClaimVaultRefill: () -> Unit,
     onTopUpTestChips: () -> Unit,
     onResetTestSandbox: () -> Unit,
@@ -72,6 +73,7 @@ fun VaultScreen(
     modifier: Modifier = Modifier
 ) {
     val formatter = NumberFormat.getNumberInstance(Locale.US)
+    val unit = state.activeCurrencySymbol
 
     LazyColumn(
         modifier = modifier
@@ -86,21 +88,71 @@ fun VaultScreen(
             Spacer(modifier = Modifier.height(6.dp))
             Column(modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
                 Text(
-                    text = "VIRTUAL CHIP VAULT",
+                    text = "HEDERA & CHIP VAULT",
                     fontFamily = CinzelFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 22.sp,
                     color = BrushedGold
                 )
                 Text(
-                    text = "Manage your Full Play & Test Mode virtual chips, audio/haptics, and live spin telemetry.",
+                    text = "Manage HashPack / Champagne Wallet HTS assets, Full Play & Test Mode bankrolls, and telemetry.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = PewterText
                 )
             }
         }
 
-        // Virtual Bankroll Cards
+        // Hedera Wallet Summary Card
+        item {
+            Surface(
+                modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                color = EmeraldDeep.copy(alpha = 0.45f),
+                border = BorderStroke(1.5.dp, EmeraldAccent.copy(alpha = 0.7f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (state.isWalletConnected) {
+                                "${state.walletProvider.displayName.uppercase()} • ${state.hederaNetwork.label.uppercase()}"
+                            } else {
+                                "HASHPACK & CHAMPAGNE WALLET"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = EmeraldAccent
+                        )
+                        Text(
+                            text = if (state.isWalletConnected) {
+                                "${state.connectedAccountId} • ${state.selectedToken?.formattedBalance() ?: "0"} ${state.selectedToken?.symbol ?: "HBAR"}"
+                            } else {
+                                "Not connected — tap to pair or sync 0.0.x"
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                            color = IvoryText
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Button(
+                        onClick = onOpenWalletSheet,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("vault_open_wallet_button"),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = EmeraldAccent,
+                            contentColor = ObsidianBg
+                        )
+                    ) {
+                        Text(if (state.isWalletConnected) "Manage" else "Connect", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        // Bankroll Cards
         item {
             Surface(
                 modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth(),
@@ -118,9 +170,9 @@ fun VaultScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column {
-                            Text("FULL PLAY CHIPS", style = MaterialTheme.typography.labelSmall, color = PewterText)
+                            Text("FULL PLAY BANKROLL", style = MaterialTheme.typography.labelSmall, color = PewterText)
                             Text(
-                                text = "${formatter.format(state.fullPlayChips)} VC",
+                                text = "${formatter.format(state.fullPlayChips)} $unit",
                                 fontFamily = OrbitronFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 22.sp,
@@ -139,7 +191,7 @@ fun VaultScreen(
                         ) {
                             Icon(Icons.Filled.AccountBalanceWallet, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Claim +2,500 VC", fontWeight = FontWeight.Bold)
+                            Text("Claim +2,500", fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -193,26 +245,20 @@ fun VaultScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
-                        text = "CABINET TELEMETRY",
-                        fontFamily = CinzelFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
-                        color = BrushedGold
-                    )
+                    Text("CABINET TELEMETRY", fontFamily = CinzelFontFamily, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = BrushedGold)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         StatCell("TOTAL SPINS", state.totalSpins.toString(), Modifier.weight(1f))
                         StatCell("WIN RATE", "${"%.1f".format(state.winRatePercent)}%", Modifier.weight(1f))
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        StatCell("BIGGEST WIN", "${formatter.format(state.biggestWin)} VC", Modifier.weight(1f))
-                        StatCell("TOTAL WON", "${formatter.format(state.totalWon)} VC", Modifier.weight(1f))
+                        StatCell("BIGGEST WIN", "${formatter.format(state.biggestWin)} $unit", Modifier.weight(1f))
+                        StatCell("TOTAL WON", "${formatter.format(state.totalWon)} $unit", Modifier.weight(1f))
                     }
                 }
             }
         }
 
-        // Audio & Haptics Preferences
+        // Sensory Settings
         item {
             Surface(
                 modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth(),
@@ -258,7 +304,7 @@ fun VaultScreen(
             }
         }
 
-        // Entertainment-only Disclosure
+        // Copyright & Contract Notice
         item {
             Surface(
                 modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth(),
@@ -271,9 +317,9 @@ fun VaultScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.Top
                 ) {
-                    Icon(Icons.Filled.Info, contentDescription = null, tint = PewterText, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Filled.Info, contentDescription = null, tint = BrushedGold, modifier = Modifier.size(20.dp))
                     Text(
-                        text = "Virtual Entertainment Only: All Aurelia Slots chips (VC) and Grand Jackpot pools are simulated in-app virtual credits with zero monetary or cryptocurrency value.",
+                        text = "Copyright © 2016 Safeth Ministries. All rights reserved. Supports Hedera Smart Contract Service (AureliaSlotsVault) and HTS tokenized assets via HashPack and Champagne Wallet.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = PewterText
                     )
@@ -281,16 +327,9 @@ fun VaultScreen(
             }
         }
 
-        // Recent Spin Ledger
         item {
             Column(modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
-                Text(
-                    text = "RECENT SPIN LEDGER",
-                    fontFamily = CinzelFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                    color = BrushedGold
-                )
+                Text("RECENT SPIN LEDGER", fontFamily = CinzelFontFamily, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = BrushedGold)
             }
         }
 
@@ -364,19 +403,19 @@ private fun SpinHistoryRow(record: SpinRecord, formatter: NumberFormat) {
         ) {
             Column {
                 Text(
-                    text = "${if (record.mode == PlayMode.TEST_MODE) "Test" else "Full"} • Bet ${record.totalBet} VC",
+                    text = "${record.game.title} (${if (record.mode == PlayMode.TEST_MODE) "Test" else "Full"}) • Bet ${record.totalBet} ${record.currencySymbol}",
                     style = MaterialTheme.typography.titleMedium,
-                    fontSize = 14.sp,
+                    fontSize = 13.sp,
                     color = IvoryText
                 )
                 Text(
-                    text = "$timeText${record.topSymbol?.let { " • ${it.displayName}" } ?: ""}",
+                    text = "$timeText${record.topSymbol?.let { " • ${it.titleForGame(record.game)}" } ?: ""}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = PewterText
                 )
             }
             Text(
-                text = if (record.totalPayout > 0) "+${formatter.format(record.totalPayout)} VC" else "0 VC",
+                text = if (record.totalPayout > 0) "+${formatter.format(record.totalPayout)} ${record.currencySymbol}" else "0",
                 fontFamily = OrbitronFontFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = 14.sp,
